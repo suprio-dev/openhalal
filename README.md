@@ -1,11 +1,13 @@
+
 # OpenHalal
 
-[![PyPI](https://img.shields.io/pypi/v/openhalal)](https://pypi.org/project/openhalal/) [![npm](https://img.shields.io/npm/v/openhalal)](https://www.npmjs.com/package/openhalal) [![tests](https://github.com/sTUNTOW/openhalal/actions/workflows/test.yml/badge.svg)](https://github.com/sTUNTOW/openhalal/actions/workflows/test.yml)
+[![PyPI](https://img.shields.io/pypi/v/openhalal)](https://pypi.org/project/openhalal/)
+[![npm](https://img.shields.io/npm/v/openhalal)](https://www.npmjs.com/package/openhalal)
+[![tests](https://github.com/sTUNTOW/openhalal/actions/workflows/test.yml/badge.svg)](https://github.com/sTUNTOW/openhalal/actions/workflows/test.yml)
 
 **Explainable halal screening of food ingredient lists, in 15+ languages.**
 
-Give it an ingredient list or a barcode. It finds pork, alcohol and doubtful additives, and says *why*, word by word.
-It never calls a product “halal” unless the product carries a halal certification.
+Give it an ingredient list or a barcode. It finds pork, alcohol and doubtful additives, and says *why*, word by word. It never calls a product "halal" unless the product carries a halal certification.
 
 [![OpenHalal demo: a French ingredient list with pork gelatin is flagged haram, and the rum flavouring doubtful, each with its reason](docs/demo.png)](https://stuntow.github.io/openhalal/)
 
@@ -18,7 +20,7 @@ HARAM
   - [doubtful] rum flavouring: Alcohol flavouring: may contain alcohol.
 ```
 
-**[Try it in your browser →](https://sTUNTOW.github.io/openhalal/)**
+**[Try it in your browser →](https://stuntow.github.io/openhalal/)**
 
 ## Why
 
@@ -32,8 +34,8 @@ OpenHalal is the opposite:
 
 | Verdict | Meaning |
 |---|---|
-| `haram` | A forbidden ingredient is on the list (pork, pork gelatin, wine, beer…). Shown even when the pack has a halal logo. |
-| `doubtful` | Something of unstated origin: gelatin, E471, rennet, carmine, meat without certification… |
+| `haram` | A forbidden ingredient is on the list (pork, pork gelatin, wine, beer...). Shown even when the pack has a halal logo. |
+| `doubtful` | Something of unstated origin: gelatin, E471, rennet, carmine, meat without certification... |
 | `no_forbidden` | Nothing forbidden or doubtful was found. **Not** the same as halal. |
 | `halal_certified` | The product carries a halal certification label and nothing forbidden was found. |
 | `unknown` | No ingredient list. |
@@ -70,36 +72,172 @@ check('water, red wine vinegar, sugar').verdict;   // 'no_forbidden'
 check('chicken breast, salt', { labels: ['en:halal'] }).verdict;   // 'halal_certified'
 ```
 
-**With [Open Food Facts](https://world.openfoodfacts.org)** (3 million products, open data)
+## With Open Food Facts
+
+[Open Food Facts](https://world.openfoodfacts.org/) provides open product data that can be looked up by barcode. The examples below fetch a product, pass its ingredient information to OpenHalal, and print the verdict and the words found.
+
+The examples use barcode `3103220009208`. You can replace it with the barcode of another product listed on Open Food Facts.
+
+### Python
+
+Install OpenHalal:
 
 ```bash
-openhalal --barcode 3103220009208
+pip install openhalal
 ```
+
+Create a file named `check_product.py`:
 
 ```python
-check(p["ingredients_text"], labels=p["labels_tags"], additives=p["additives_tags"], tags=p["ingredients_tags"])
+import json
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+from openhalal import check
+
+BARCODE = "3103220009208"
+
+url = (
+    f"https://world.openfoodfacts.org/api/v2/product/{BARCODE}"
+    "?fields=product_name,ingredients_text,labels_tags,"
+    "additives_tags,ingredients_tags"
+)
+
+request = Request(
+    url,
+    headers={"User-Agent": "OpenHalal-README-example/1.0"}
+)
+
+try:
+    with urlopen(request, timeout=15) as response:
+        data = json.loads(response.read().decode("utf-8"))
+
+    if data.get("status") != 1:
+        raise ValueError(f"Product not found for barcode: {BARCODE}")
+
+    product = data["product"]
+    ingredients = product.get("ingredients_text") or ""
+
+    result = check(
+        ingredients,
+        labels=product.get("labels_tags") or [],
+        additives=product.get("additives_tags") or [],
+        tags=product.get("ingredients_tags") or [],
+    )
+
+    print(f"Product: {product.get('product_name') or 'Unknown'}")
+    print(f"Verdict: {result.verdict}")
+    print(f"Words found: {result.found}")
+
+except (HTTPError, URLError, TimeoutError, ValueError) as error:
+    print(f"Error: {error}")
 ```
 
-Passing the Open Food Facts `ingredients_tags` lets OpenHalal understand lists written in languages it does not know yet.
+Run the example:
 
-**Check a CSV file (Python CLI, offline)**
+```bash
+python check_product.py
+```
+
+### JavaScript
+
+OpenHalal requires Node.js 18 or later for the built-in `fetch()` API.
+
+Install OpenHalal:
+
+```bash
+npm install openhalal
+```
+
+Create a file named `check_product.js`:
+
+```javascript
+const { check } = require("openhalal");
+
+const BARCODE = "3103220009208";
+
+async function checkProduct() {
+  const url =
+    `https://world.openfoodfacts.org/api/v2/product/${BARCODE}` +
+    "?fields=product_name,ingredients_text,labels_tags," +
+    "additives_tags,ingredients_tags";
+
+  try {
+    const response = await fetch(url, {
+      headers: {
+        "User-Agent": "OpenHalal-README-example/1.0"
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`Open Food Facts returned HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+
+    if (data.status !== 1) {
+      throw new Error(`Product not found for barcode: ${BARCODE}`);
+    }
+
+    const product = data.product;
+    const ingredients = product.ingredients_text || "";
+
+    const result = check(ingredients, {
+      labels: product.labels_tags || [],
+      additives: product.additives_tags || [],
+      tags: product.ingredients_tags || []
+    });
+
+    console.log(`Product: ${product.product_name || "Unknown"}`);
+    console.log(`Verdict: ${result.verdict}`);
+    console.log(`Words found: ${result.reasons.map(reason => reason.found)}`);
+
+  } catch (error) {
+    console.error(`Error: ${error.message}`);
+  }
+}
+
+checkProduct();
+```
+
+Run the example:
+
+```bash
+node check_product.js
+```
+
+### Expected output
+
+For a successful lookup, both examples print the product name, the OpenHalal verdict, and the words found. The exact values depend on the product data currently returned by Open Food Facts.
+
+```text
+Product: <product name returned by Open Food Facts>
+Verdict: <OpenHalal verdict>
+Words found: [<words matched by OpenHalal>]
+```
+
+If no matching words are found, the words list is empty:
+
+```text
+Words found: []
+```
+
+**Note:** Open Food Facts supplies the product information; OpenHalal screens the ingredient text and tags. `no_forbidden` means that no forbidden or doubtful ingredient was found in the available data. It does **not** mean that the product is halal-certified. OpenHalal only returns `halal_certified` when a recognized halal certification label is present.
+
+Passing Open Food Facts `ingredients_tags` also helps OpenHalal understand ingredient names in languages that may not yet be covered by its text rules.
+
+## Check a CSV file (Python CLI, offline)
 
 ```bash
 openhalal --csv products.csv --column ingredients --output results.csv
 ```
 
-The default ingredient column is `ingredients`. Use `--labels-column` or
-`--additives-column` for optional columns with comma-separated tags such as
-`en:halal` or `en:e471`. The result keeps the original columns and appends
-`verdict`, `found` and `rules`. Omit `--output` to write to stdout instead.
-Use a different file for the results; the input is not overwritten.
-An existing results file is replaced. If a later row is malformed, output
-already written is retained and the command exits with an error.
+The default ingredient column is `ingredients`. Use `--labels-column` or `--additives-column` for optional columns with comma-separated tags such as `en:halal` or `en:e471`. The result keeps the original columns and appends `verdict`, `found` and `rules`. Omit `--output` to write to stdout instead. Use a different file for the results; the input is not overwritten. An existing results file is replaced. If a later row is malformed, output already written is retained and the command exits with an error.
 
 ## How it works
 
 1. The text is lower-cased and stripped of accents (`gélatine` → `gelatine`, `domuz yağı` → `domuz yagi`).
-2. Known false alarms are removed (wine vinegar, alcohol-free, cocoa butter…).
+2. Known false alarms are removed (wine vinegar, alcohol-free, cocoa butter...).
 3. Each rule of `rules.json` is matched. A haram mention overrides the same doubtful one (`pork gelatin` is reported once).
 4. The verdict follows the table above.
 
@@ -107,7 +245,7 @@ That is all. No AI, no network call, no tracking: a few kilobytes of rules you c
 
 ## Tested on real products
 
-Version 0.2 was checked against about 220,000 Open Food Facts products from Europe, North America, Oceania, the Middle East and Asia. The false alarms it showed (spirit vinegar, turkey ham, "contains no pork" statements, coconut fat…) were fixed, each with a test case taken from the real product. On 40 randomly drawn products classified haram, all 40 were correct. Details in the [changelog](CHANGELOG.md). The religious basis of every rule, with references and the points where scholars disagree, is in [SOURCES.md](SOURCES.md).
+Version 0.2 was checked against about 220,000 Open Food Facts products from Europe, North America, Oceania, the Middle East and Asia. The false alarms it showed (spirit vinegar, turkey ham, "contains no pork" statements, coconut fat...) were fixed, each with a test case taken from the real product. On 40 randomly drawn products classified haram, all 40 were correct. Details in the [changelog](CHANGELOG.md). The religious basis of every rule, with references and the points where scholars disagree, is in [SOURCES.md](SOURCES.md).
 
 What it cannot do: if the label only says "flavouring" or "E471", it says doubtful, never halal. Where scholars disagree (carmine, rennet, alcohol in flavourings) it says doubtful and explains why.
 
@@ -117,38 +255,9 @@ The project lives on its contributors: people who know a language, an additive, 
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md), then pick an issue labelled **good first issue**. New contributors are reviewed quickly and credited below.
 
-**Do you speak one of these languages?** Adding it is mostly a list of words plus three real labels:
-[Indonesian & Malay](https://github.com/sTUNTOW/openhalal/issues/1) ·
-[Urdu & Persian](https://github.com/sTUNTOW/openhalal/issues/2) ·
-[Portuguese](https://github.com/sTUNTOW/openhalal/issues/3) ·
-[Polish, Russian & Bosnian](https://github.com/sTUNTOW/openhalal/issues/4) ·
-[Hindi](https://github.com/sTUNTOW/openhalal/issues/44) ·
-[Thai](https://github.com/sTUNTOW/openhalal/issues/45) ·
-[Bengali](https://github.com/sTUNTOW/openhalal/issues/14) ·
-[Swahili](https://github.com/sTUNTOW/openhalal/issues/15) ·
-[Albanian](https://github.com/sTUNTOW/openhalal/issues/16) ·
-[Hausa](https://github.com/sTUNTOW/openhalal/issues/17) ·
-[Azerbaijani, Uzbek & Kazakh](https://github.com/sTUNTOW/openhalal/issues/18) ·
-[Kurdish](https://github.com/sTUNTOW/openhalal/issues/29) ·
-[Swedish, Danish & Norwegian](https://github.com/sTUNTOW/openhalal/issues/30) ·
-[Tamil](https://github.com/sTUNTOW/openhalal/issues/67) ·
-[Malayalam](https://github.com/sTUNTOW/openhalal/issues/68) ·
-[Tagalog / Filipino](https://github.com/sTUNTOW/openhalal/issues/69) ·
-[Yoruba](https://github.com/sTUNTOW/openhalal/issues/70) ·
-[Amharic](https://github.com/sTUNTOW/openhalal/issues/71) ·
-[Vietnamese](https://github.com/sTUNTOW/openhalal/issues/72) ·
-[Romanian](https://github.com/sTUNTOW/openhalal/issues/73) ·
-[Greek](https://github.com/sTUNTOW/openhalal/issues/74)
+**Do you speak one of these languages?** Adding it is mostly a list of words plus three real labels: [Indonesian & Malay](https://github.com/sTUNTOW/openhalal/issues/1) · [Urdu & Persian](https://github.com/sTUNTOW/openhalal/issues/2) · [Portuguese](https://github.com/sTUNTOW/openhalal/issues/3) · [Polish, Russian & Bosnian](https://github.com/sTUNTOW/openhalal/issues/4) · [Hindi](https://github.com/sTUNTOW/openhalal/issues/44) · [Thai](https://github.com/sTUNTOW/openhalal/issues/45) · [Bengali](https://github.com/sTUNTOW/openhalal/issues/14) · [Swahili](https://github.com/sTUNTOW/openhalal/issues/15) · [Albanian](https://github.com/sTUNTOW/openhalal/issues/16) · [Hausa](https://github.com/sTUNTOW/openhalal/issues/17) · [Azerbaijani, Uzbek & Kazakh](https://github.com/sTUNTOW/openhalal/issues/18) · [Kurdish](https://github.com/sTUNTOW/openhalal/issues/29) · [Swedish, Danish & Norwegian](https://github.com/sTUNTOW/openhalal/issues/30) · [Tamil](https://github.com/sTUNTOW/openhalal/issues/67) · [Malayalam](https://github.com/sTUNTOW/openhalal/issues/68) · [Tagalog / Filipino](https://github.com/sTUNTOW/openhalal/issues/69) · [Yoruba](https://github.com/sTUNTOW/openhalal/issues/70) · [Amharic](https://github.com/sTUNTOW/openhalal/issues/71) · [Vietnamese](https://github.com/sTUNTOW/openhalal/issues/72) · [Romanian](https://github.com/sTUNTOW/openhalal/issues/73) · [Greek](https://github.com/sTUNTOW/openhalal/issues/74)
 
-**Developer?** Bring the same rules and tests to another platform:
-[Kotlin / Java](https://github.com/sTUNTOW/openhalal/issues/22) ·
-[Swift](https://github.com/sTUNTOW/openhalal/issues/23) ·
-[Dart / Flutter](https://github.com/sTUNTOW/openhalal/issues/7) ·
-[Go](https://github.com/sTUNTOW/openhalal/issues/32) ·
-[PHP / WooCommerce](https://github.com/sTUNTOW/openhalal/issues/33) ·
-[HTTP API + Docker](https://github.com/sTUNTOW/openhalal/issues/21) ·
-[Browser extension](https://github.com/sTUNTOW/openhalal/issues/20) ·
-[Telegram bot](https://github.com/sTUNTOW/openhalal/issues/34)
+**Developer?** Bring the same rules and tests to another platform: [Kotlin / Java](https://github.com/sTUNTOW/openhalal/issues/22) · [Swift](https://github.com/sTUNTOW/openhalal/issues/23) · [Dart / Flutter](https://github.com/sTUNTOW/openhalal/issues/7) · [Go](https://github.com/sTUNTOW/openhalal/issues/32) · [PHP / WooCommerce](https://github.com/sTUNTOW/openhalal/issues/33) · [HTTP API + Docker](https://github.com/sTUNTOW/openhalal/issues/21) · [Browser extension](https://github.com/sTUNTOW/openhalal/issues/20) · [Telegram bot](https://github.com/sTUNTOW/openhalal/issues/34)
 
 **No code at all?** [Report a product it gets wrong](https://github.com/sTUNTOW/openhalal/issues/new?template=wrong-verdict.yml): every real false alarm becomes a test case.
 
@@ -175,7 +284,7 @@ Thank you to everyone who improved OpenHalal:
 - [@hunkyukang](https://github.com/hunkyukang): shared cases check the exact words and rule IDs found; validator rejects `\b` next to non-ASCII letters (#114)
 - [@sakcham-goyal](https://github.com/sakcham-goyal): plant-origin E471 written as palm, sunflower, soy or vegetable-oil origin (#118)
 - [@lakshyajain-dev](https://github.com/lakshyajain-dev): Italian *ciccioli* (pork cracklings) (#120); biscuits *fourrés à la crème de cacao* are a cocoa cream, not the liqueur (#121)
-- [@assemsabry](https://github.com/assemsabry): Arabic negation لا يوجد and stricter يحتوي … على (#108)
+- [@assemsabry](https://github.com/assemsabry): Arabic negation لا يوجد and stricter يحتوي ... على (#108)
 - [@saptarsijana8](https://github.com/saptarsijana8): Bengali pork, gelatin and alcohol words (#124)
 - [@CoderSoham345](https://github.com/CoderSoham345): Spanish *ginebra*, *Oporto* and *grenetina* (#123)
 
